@@ -1,0 +1,21 @@
+bundle:
+  name: lakehouse-ibge
+
+include:
+  - resources/*.yml
+
+variables:
+  uf:
+    description: "Sigla da UF para ingestão e processamento (ex: SP, MG, RJ)"
+    default: "SP"
+  extrair:
+    description: "Indica se deve extrair os dados da API do IBGE na camada Bronze (sim ou nao)"
+    default: "sim"
+
+targets:
+  dev:
+    mode: development
+    default: true
+
+  prod:
+    mode: production

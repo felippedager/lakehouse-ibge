@@ -2,6 +2,35 @@
 
 Projeto completo de Engenharia de Dados no **Databricks (Unity Catalog)** da extração da API até a camada Gold, seguindo a arquitetura Medalhão.
 
+## Perguntas de Negócio
+
+O pipeline responde às seguintes perguntas na camada Gold ([03_gold_municipios.py](03_gold_municipios.py)):
+
+1. **Quantos municípios existem por Grande Região e UF, e qual o peso percentual de cada UF na região?** (`ibge.gold.municipios_por_uf_regiao`)
+2. **Quantos municípios e microrregiões existem por mesorregião em cada UF?** (`ibge.gold.municipios_por_mesorregiao`)
+
+## Desenho das Camadas
+
+```text
+API IBGE (/estados/{uf}/municipios)
+  └─▶ Landing Volume (/Volumes/ibge/bronze/landing/municipios/uf=<UF>/municipios.json)
+        └─▶ Bronze (ibge.bronze.municipios_<uf>_raw · Auto Loader + checkpoint por UF)
+              └─▶ Silver (ibge.silver.municipios · contrato, DQ e MERGE idempotente)
+                    └─▶ Gold
+                          ├── ibge.gold.municipios_por_uf_regiao
+                          └── ibge.gold.municipios_por_mesorregiao
+```
+
+## Decisões de Arquitetura
+
+- **Grão:**
+  - **Bronze:** 1 registro por município retornado na fatia `uf` (dado bruto com metadados de ingestão).
+  - **Silver (`ibge.silver.municipios`):** 1 linha por município (`id` único).
+  - **Gold:** agregado por `(regiao_nome, uf_sigla, uf_nome)` em `municipios_por_uf_regiao` e por `(uf_sigla, mesorregiao_nome)` em `municipios_por_mesorregiao`.
+- **Chave:** `id` (`INT`, código oficial do município no IBGE com 7 dígitos, definido como `PRIMARY KEY` informativa na Silver).
+- **Versão:** `_hash_conteudo` (SHA-256 dos atributos de negócio). Como a API não expõe `updated_at`, o `MERGE` atualiza apenas quando `target._hash_conteudo <> source._hash_conteudo`, garantindo idempotência (reprocessamentos sem mudança na origem alteram **0 linhas**).
+- **Escopo:** Fatiamento por `uf` via parâmetro (`SP`, `MG`, `RJ`, `BA`, `PR`, `RS`, etc.), permitindo ingestão e reprocessamento isolados por estado com volume adequado à cota do Databricks Free Edition.
+
 ## Escolha da API
 
 - **Fonte:** [API de Localidades do IBGE](https://servicodados.ibge.gov.br/api/v1/localidades/estados/SP/municipios)

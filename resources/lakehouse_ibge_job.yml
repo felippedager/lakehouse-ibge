@@ -1,0 +1,32 @@
+resources:
+  jobs:
+    lakehouse_ibge_pipeline:
+      name: "[${bundle.target}] Lakehouse IBGE - Pipeline Medalhão"
+
+      parameters:
+        - name: uf
+          default: ${var.uf}
+        - name: extrair
+          default: ${var.extrair}
+
+      tasks:
+        - task_key: bronze_ingestao
+          notebook_task:
+            notebook_path: ../src/01_bronze_ingestao.py
+            base_parameters:
+              uf: "{{job.parameters.uf}}"
+              extrair: "{{job.parameters.extrair}}"
+
+        - task_key: silver_municipios
+          depends_on:
+            - task_key: bronze_ingestao
+          notebook_task:
+            notebook_path: ../src/02_silver_municipios.py
+            base_parameters:
+              uf: "{{job.parameters.uf}}"
+
+        - task_key: gold_municipios
+          depends_on:
+            - task_key: silver_municipios
+          notebook_task:
+            notebook_path: ../src/03_gold_municipios.py
